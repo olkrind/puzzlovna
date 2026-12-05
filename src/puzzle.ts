@@ -56,7 +56,7 @@ export const TAB: Seg[] = [
 ]
 
 // Выступы задаются seed: сохранённая игра восстанавливает те же формы.
-function mulberry32(seed: number) {
+export function mulberry32(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -92,7 +92,7 @@ function reverse(e: Edge): Edge {
 }
 
 // Сетка из n частей, клетки которой ближе всего к квадрату.
-function grid(n: number, width: number, height: number) {
+export function grid(n: number, width: number, height: number) {
   let best: [number, number] = [n, 1]
   let score = Infinity
   for (let cols = 1; cols <= n; cols++) {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { pickSize, type PhotoEntry } from '../data.ts'
+import { pickSize, type Album, type PhotoEntry } from '../data.ts'
 import { Confetti } from './Confetti.tsx'
 import {
   addResult,
@@ -14,6 +14,7 @@ import {
   type Game,
   type Piece,
 } from '../puzzle.ts'
+import { buildStrokes } from '../strokes.ts'
 import { hapticPlaced, hapticSolved } from '../telegram.ts'
 
 interface Drag {
@@ -97,7 +98,12 @@ function SparklesIcon({ on }: { on: boolean }) {
   )
 }
 
-export function Puzzle({ storageKey, photo, onExit }: { storageKey: string; photo: PhotoEntry; onExit: () => void }) {
+export function Puzzle({ storageKey, photo, cut, onExit }: {
+  storageKey: string
+  photo: PhotoEntry
+  cut?: Album['cut']
+  onExit: () => void
+}) {
   const [game, setGame] = useState(() => loadGame(storageKey))
   const [choosing, setChoosing] = useState(game === null)
   const [hint, setHint] = useState(false)
@@ -180,12 +186,14 @@ export function Puzzle({ storageKey, photo, onExit }: { storageKey: string; phot
     image.onload = () => setImg(image)
     // Ошибка воркера (сеть, суточный лимит) — сообщение и повтор вместо бесконечного «Loading…».
     image.onerror = () => setImgError(true)
+    // Без CORS браузер запрещает читать пиксели фото, а нарезка по цвету их читает.
+    if (cut) image.crossOrigin = 'anonymous'
     image.src = src
     return () => {
       image.onload = null
       image.onerror = null
     }
-  }, [src, attempt])
+  }, [src, attempt, cut])
 
   useLayoutEffect(() => {
     const el = playRef.current
@@ -203,10 +211,10 @@ export function Puzzle({ storageKey, photo, onExit }: { storageKey: string; phot
 
   const n = game?.n
   const seed = game?.seed
-  const shape = useMemo(
-    () => (img && n !== undefined && seed !== undefined ? buildPuzzle(img.naturalWidth, img.naturalHeight, n, seed) : null),
-    [img, n, seed],
-  )
+  const shape = useMemo(() => {
+    if (!img || n === undefined || seed === undefined) return null
+    return cut ? buildStrokes(img, n, seed) : buildPuzzle(img.naturalWidth, img.naturalHeight, n, seed)
+  }, [img, n, seed, cut])
 
   const scale = shape ? Math.max(0.01, Math.min((area.w - 2 * FRAME_PAD) / shape.width, (area.h - 2 * FRAME_PAD) / shape.height)) : 1
   const frame = shape && {
@@ -215,7 +223,8 @@ export function Puzzle({ storageKey, photo, onExit }: { storageKey: string; phot
     width: shape.width * scale,
     height: shape.height * scale,
   }
-  const trayScale = shape ? TRAY_PIECE / Math.max(shape.pieces[0].bw, shape.pieces[0].bh) : 1
+  // Части бывают разного размера: масштаб один на всю ленту, по самой крупной.
+  const trayScale = shape ? TRAY_PIECE / Math.max(...shape.pieces.map((p) => Math.max(p.bw, p.bh))) : 1
 
   // Место части, отложенной на поле, — в пределах поля: после поворота экрана или изменения окна она не уходит за край.
   const loosePosition = (p: Piece, x: number, y: number) =>

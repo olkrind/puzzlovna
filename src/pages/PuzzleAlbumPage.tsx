@@ -88,6 +88,7 @@ export function PuzzleAlbumPage() {
         key={photo.name}
         storageKey={puzzleKey(album.slug, photo.name)}
         photo={photo}
+        cut={album.cut}
         onExit={() => navigate(-1)}
       />
     )
